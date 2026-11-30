@@ -71,9 +71,11 @@ def _hits(rows):
     return df
 
 
-def _labels(rows, target, margin=0.02, id_min=80.0, min_len=0, noncell=False, plasmid=False, frac=0):
+def _labels(rows, target, margin=0.02, id_min=80.0, min_len=0, noncell=False, plasmid=False, frac=0,
+            rrna="off"):
     return label_reads(per_read_frame_tax(_hits(rows), target, TAX, ignore_noncellular=noncell,
-                                          ignore_plasmid=plasmid), margin, id_min, min_len, frac).to_dict()
+                                          ignore_plasmid=plasmid, flag_rrna=(rrna != "off")),
+                       margin, id_min, min_len, frac, rrna_rule=rrna).to_dict()
 
 
 def test_taxonomy_basics():
@@ -195,6 +197,27 @@ def test_target_fraction_rule_option():
     # a hit just outside 2% (273/279 = 97.8%) does not count
     assert _labels(solo + [("r", "562", 273, 99.0, "E. coli")] * 3, 573, frac=0.50)["T|R1|r"] == "CONFIRMED"
 
+
+def test_rrna_rule_21():
+    # #21: a read whose top hits are ribosomal RNA records is not species evidence on its own.
+    rrna = [("r", "573", 95, 100.0, "Klebsiella pneumoniae strain A 16S ribosomal RNA gene, partial sequence"),
+            ("r", "562", 95, 100.0, "Escherichia coli strain B 16S ribosomal RNA gene, partial sequence")]
+    assert _labels(rrna, 573)["T|R1|r"] == "CONFIRMED", "rule off: unchanged"
+    assert _labels(rrna, 573, rrna="blanket")["T|R1|r"] == "EXCLUDED_RRNA"
+    # corroborated: alone in its detection it is dropped ...
+    assert _labels(rrna, 573, rrna="corroborated")["T|R1|r"] == "EXCLUDED_RRNA"
+    # ... but kept when the same detection has a non-rRNA CONFIRMED read
+    with_genomic = rrna + [("g", "573", 279, 100.0, "Klebsiella pneumoniae strain C chromosome, complete genome")]
+    lab = _labels(with_genomic, 573, rrna="corroborated")
+    assert lab["T|R1|g"] == "CONFIRMED" and lab["T|R1|r"] == "CONFIRMED", "corroborated by genomic evidence"
+    assert _labels(with_genomic, 573, rrna="blanket")["T|R1|r"] == "EXCLUDED_RRNA", "blanket drops it regardless"
+    # a read whose rRNA hit scores well below its top hit is NOT an rRNA read
+    mixed = [("m", "573", 279, 100.0, "Klebsiella pneumoniae chromosome"),
+             ("m", "562", 150, 99.0, "Escherichia coli 16S ribosomal RNA gene")]
+    assert _labels(mixed, 573, rrna="corroborated")["T|R1|m"] == "CONFIRMED"
+    # EXCLUDED_RRNA stays in the validated-fraction denominator (decision #15)
+    s = summarize_labels(pd.Series(["CONFIRMED"] * 3 + ["EXCLUDED_RRNA"]))
+    assert s["rl_excluded_rrna"] == 1 and s["rl_reads_hit"] == 4 and s["validated_fraction"] == 0.75
 
 def test_summary_fractions():
     lab = pd.Series(["CONFIRMED"] * 6 + ["MISASSIGNED"] * 2 + ["EXCLUDED_COMPLEX"] * 2)

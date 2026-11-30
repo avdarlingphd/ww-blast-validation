@@ -7,7 +7,8 @@ Ignored hits: uncultured, non-organism (vector / phage / unidentified plasmid / 
 titled "plasmid" (#19). Each read is EXCLUDED (no named hit left), CONFIRMED (target within 2% of the top named
 bitscore, %id >= 90, and target >= 15% of the kept named hits within 2% of the top), EXCLUDED_NONSPECIFIC (would confirm, but the target
 is < 15% of the hits within 2% of the top), EXCLUDED_PLASMID
-(a plasmid hit scores within 2% of the top), EXCLUDED_COMPLEX (every top named hit is a sibling in the target's
+(a plasmid hit scores within 2% of the top), EXCLUDED_RRNA (#21: the top-scoring hits are ribosomal RNA records, by subject
+title rather than an rRNA reference database, and no non-rRNA read of the same detection is CONFIRMED), EXCLUDED_COMPLEX (every top named hit is a sibling in the target's
 NCBI complex), or MISASSIGNED. No minimum alignment length (60 bp was evaluated and not adopted). Per (sample, taxon): validated fraction = CONFIRMED / all reads with a hit; corrected abundance =
 validated fraction x full Kraken count. No 'supported' call: the report gives CONFIRMED read counts.
 Schematic/illustrative numbers.
@@ -85,8 +86,8 @@ dec(d2,h2,"Is a TARGET-species hit (by taxid) within 2%\nof the top NAMED bitsco
 dec(d3,h3,"Are ALL top-scoring named hits sibling species\nin the target's NCBI complex?  (e.g. K. pneumoniae complex)",fs=10.0)
 leaf(d1,"EXCLUDED","no named organism hit left\n(no nt match, or only ignored hits)")
 leaf(d2,"CONFIRMED","counts toward the taxon")
-ax.add_patch(FancyBboxPatch((LX,8.5),LW,0.55,boxstyle="round,pad=0.02,rounding_size=0.05",lw=1.1,edgecolor="#777",facecolor="#F4F4F4"))
-ax.text(LX+LW/2,8.775,"Not counted either way:  EXCLUDED_NONSPECIFIC (target < 15% of top hits)\nor EXCLUDED_PLASMID (a plasmid hit within 2% of the top score)",ha="center",va="center",fontsize=7.8,color="#444")
+ax.add_patch(FancyBboxPatch((LX,8.42),LW,0.72,boxstyle="round,pad=0.02,rounding_size=0.05",lw=1.1,edgecolor="#777",facecolor="#F4F4F4"))
+ax.text(LX+LW/2,8.78,"Not counted either way:  EXCLUDED_NONSPECIFIC (target < 15% of top hits),\nEXCLUDED_PLASMID (plasmid hit within 2% of the top), or EXCLUDED_RRNA\n(top hits are ribosomal RNA, no non-rRNA read confirmed here)",ha="center",va="center",fontsize=7.6,color="#444")
 leaf(d3,"EXCLUDED_COMPLEX","a same-complex sibling wins:\nnot evidence against the taxon")
 leaf(mis,"MISASSIGNED","an organism outside the complex outscores\nthe target   (false-positive read)")
 cx=SX+SW/2
@@ -101,7 +102,7 @@ ax.add_patch(FancyBboxPatch((0.6,3.85),13.3,1.75,boxstyle="round,pad=0.03,roundi
 ax.text(0.9,5.36,"Re-aggregate per (sample, taxon):",fontsize=10.6,fontweight="bold",color="#4a3a66")
 for yy,txt in [
  (5.07,"validated fraction  =  CONFIRMED / all reads with a BLAST hit  (incl. every EXCLUDED label)     (≤ 500-read subsample)"),
- (4.82,"     alternative (choice pending):  CONFIRMED / (CONFIRMED + MISASSIGNED)   (EXCLUDED reads do not count against the taxon)"),
+ (4.82,"     EXCLUDED reads stay in the denominator, so plasmid, nonspecific and complex reads leave the abundance"),
  (4.57,"corrected abundance  =  validated fraction  ×  reads_clade        (full Kraken clade read count)"),
  (4.32,"relative abundance  =  corrected abundance  /  total QC'd + dehosted reads        (sample library size)"),
  (4.07,"no 'supported' call here:  the report gives the CONFIRMED read count for every (sample, taxon)"),

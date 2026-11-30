@@ -48,6 +48,11 @@ v4 TAXID MODE (--taxonomy TABLE; needs staxids in the BLAST outfmt): hits are ma
                     dropped first) is EXCLUDED_NONSPECIFIC. A target alone at the top (share 100%) is never removed.
   --min_aln_len (#16, not adopted, default 0 = off): a read that would be CONFIRMED on a shorter target alignment is EXCLUDED_SHORT.
   --ignore_noncellular (#17): vector / plasmid / phage / "bacterium" hits are ignored like uncultured ones.
+  --rrna_rule (#21, default "corroborated"): a read whose top-scoring hits are ribosomal RNA records (detected from
+                    the subject TITLE, not an rRNA reference database) is EXCLUDED_RRNA, because conserved rRNA
+                    cannot identify a species from a short read. Under "corroborated" such reads are kept when the
+                    same detection also has a non-rRNA CONFIRMED read; "blanket" always drops them; "off" disables it.
+                    Note this is the one rule where a read's label depends on the other reads of its detection.
 
 Usage (called by the Snakemake classify rule):
     python false_positive_detection.py --blast_dir DIR --taxid_list TSV --taxid_names CSV
@@ -298,11 +303,12 @@ def validate_detection(sub: pd.DataFrame, expected: str, margin: float = 0.02, i
 
 # ---- v4: taxid-based per-read validation -------------------------------------------------------------
 _PLASMID = re.compile(r"plasmid", re.I)
+_RRNA = re.compile(r"ribosomal RNA|\b16S\b|\b23S\b|\b5S ribosomal\b|\brRNA\b", re.I)
 
 
 def per_read_frame_tax(sub: pd.DataFrame, target_taxid, tax, expected: str = None,
                        ignore_noncellular: bool = False, ignore_plasmid: bool = False,
-                       top_window: float = 0.02) -> pd.DataFrame:
+                       top_window: float = 0.02, flag_rrna: bool = False) -> pd.DataFrame:
     """One row per read (qseqid) with the margin-independent pieces, matching by NCBI taxid:
        has_named   any non-uncultured hit with a bitscore
        has_target  a hit whose taxid descends from target_key(target_taxid)
@@ -325,7 +331,7 @@ def per_read_frame_tax(sub: pd.DataFrame, target_taxid, tax, expected: str = Non
     R = pd.DataFrame(index=reads)
     R["has_named"] = False; R["has_target"] = False; R["ratio"] = float("nan")
     R["tpid"] = float("nan"); R["tlen"] = float("nan"); R["tfrac"] = float("nan"); R["top_sibling"] = False
-    R["pratio"] = float("nan"); R["tfrac_top"] = float("nan")
+    R["pratio"] = float("nan"); R["tfrac_top"] = float("nan"); R["rratio"] = float("nan")
     if sub.empty:
         return R
     tkey = tax.target_key(target_taxid)
@@ -368,6 +374,10 @@ def per_read_frame_tax(sub: pd.DataFrame, target_taxid, tax, expected: str = Non
         return R
     top = named.groupby("qseqid")["bitscore"].max()
     R["has_named"] = R.index.isin(top.index)
+    if flag_rrna:                                                  # decision #21: ribosomal RNA reads
+        rr = sub["stitle"].fillna("").str.contains(_RRNA).reindex(named.index, fill_value=False)
+        rbest = named[rr.to_numpy(bool)].groupby("qseqid")["bitscore"].max()
+        R["rratio"] = (rbest / top).reindex(R.index)
     t = named[named["_tgt"]].sort_values("bitscore", ascending=False).groupby("qseqid").first()
     R["has_target"] = R.index.isin(t.index)
     R["ratio"] = (t["bitscore"] / top).reindex(R.index)
@@ -382,7 +392,7 @@ def per_read_frame_tax(sub: pd.DataFrame, target_taxid, tax, expected: str = Non
 
 
 def label_reads(R: pd.DataFrame, margin: float, id_min: float, min_len: float = 0,
-                min_target_frac: float = 0) -> pd.Series:
+                min_target_frac: float = 0, rrna_rule: str = "off") -> pd.Series:
     """Per-read label at one margin from per_read_frame_tax output.
     min_len (decision #16, not adopted; CLI default 0 = off): a read that would be CONFIRMED but whose target alignment is shorter
     than min_len bp is EXCLUDED_SHORT (too little aligned to be species evidence; not evidence against either).
@@ -407,6 +417,14 @@ def label_reads(R: pd.DataFrame, margin: float, id_min: float, min_len: float = 
           np.where(hit, "EXCLUDED_NONSPECIFIC",
           np.where(plas, "EXCLUDED_PLASMID",
           np.where(R["top_sibling"].to_numpy(bool), "EXCLUDED_COMPLEX", "MISASSIGNED")))))))
+    if rrna_rule and rrna_rule != "off":                           # decision #21
+        rratio = (R["rratio"] if "rratio" in R else pd.Series(np.nan, index=R.index)).fillna(-1.0).to_numpy(dtype=float)
+        rrna = rratio >= 1.0 - margin
+        conf = lab == "CONFIRMED"
+        drop = conf & rrna
+        if rrna_rule == "corroborated" and bool((conf & ~rrna).any()):
+            drop = np.zeros(len(R), bool)                           # non-rRNA evidence in this detection: keep them
+        lab = np.where(drop, "EXCLUDED_RRNA", lab)
     return pd.Series(lab, index=R.index)
 
 
@@ -417,11 +435,11 @@ def summarize_labels(lab: pd.Series) -> dict:
     nc, nm = c.get("CONFIRMED", 0), c.get("MISASSIGNED", 0)
     ne, nx = c.get("EXCLUDED", 0), c.get("EXCLUDED_COMPLEX", 0)
     ns, nn = c.get("EXCLUDED_SHORT", 0), c.get("EXCLUDED_NONSPECIFIC", 0)
-    npl = c.get("EXCLUDED_PLASMID", 0)
-    denom = nc + nm + ne + nx + ns + nn + npl
+    npl, nrr = c.get("EXCLUDED_PLASMID", 0), c.get("EXCLUDED_RRNA", 0)
+    denom = nc + nm + ne + nx + ns + nn + npl + nrr
     return {"rl_confirmed": nc, "rl_misassigned": nm, "rl_excluded": ne, "rl_excluded_complex": nx,
             "rl_excluded_short": ns, "rl_excluded_nonspecific": nn,
-            "rl_excluded_plasmid": npl, "rl_reads_hit": denom,
+            "rl_excluded_plasmid": npl, "rl_excluded_rrna": nrr, "rl_reads_hit": denom,
             "validated_fraction": round(nc / denom, 4) if denom else None,
             "validated_fraction_informative": round(nc / (nc + nm), 4) if (nc + nm) else None}
 
@@ -493,6 +511,10 @@ def main():
                     help="v4 decision #20, target-share rule (default 0.15; 0 turns it off): target hits must be >= this share of the "
                          "read's kept named hits within the near-tie margin of the top (uncultured, non-organism and plasmid "
                          "hits dropped first), else EXCLUDED_NONSPECIFIC")
+    ap.add_argument("--rrna_rule", choices=("off", "corroborated", "blanket"), default="corroborated",
+                    help="v4 decision #21 (default 'corroborated'): a read whose top-scoring hits are ribosomal RNA records "
+                         "(by subject title) is EXCLUDED_RRNA unless the same detection also has a non-rRNA CONFIRMED read; "
+                         "'blanket' excludes every rRNA read, 'off' disables the rule")
     a = ap.parse_args()
 
     taxid_to_name = {}
@@ -534,9 +556,10 @@ def main():
                 if tax is not None and "staxids" in sub.columns:
                     rl = summarize_labels(label_reads(per_read_frame_tax(sub, taxid, tax, expected,
                                                                          a.ignore_noncellular, a.ignore_plasmid,
-                                                                         a.near_tie_margin),
+                                                                         a.near_tie_margin,
+                                                                         flag_rrna=(a.rrna_rule != "off")),
                                                       a.near_tie_margin, a.id_min, a.min_aln_len,
-                                                      a.min_target_frac))
+                                                      a.min_target_frac, rrna_rule=a.rrna_rule))
                 else:
                     if tax is not None:
                         raise SystemExit(f"--taxonomy given but {sample} BLAST TSV has no staxids column")
@@ -570,6 +593,7 @@ def main():
                          "rl_excluded_short": rl.get("rl_excluded_short"),
                          "rl_excluded_plasmid": rl.get("rl_excluded_plasmid"),
                          "rl_excluded_nonspecific": rl.get("rl_excluded_nonspecific"),
+                         "rl_excluded_rrna": rl.get("rl_excluded_rrna"),
                          "rl_reads_hit": rl["rl_reads_hit"],
                          "validated_fraction": rl["validated_fraction"],
                          "validated_fraction_informative": rl.get("validated_fraction_informative"),
@@ -594,7 +618,8 @@ def main():
         print(f"  validated_fraction:  mean {vf.mean():.3f}  median {vf.median():.3f}")
     print(f"  reads:  CONFIRMED {int(out['rl_confirmed'].sum())}   "
           f"MISASSIGNED {int(out['rl_misassigned'].sum())}   EXCLUDED {int(out['rl_excluded'].sum())}   "
-          f"EXCLUDED_PLASMID {int(out['rl_excluded_plasmid'].fillna(0).sum())}")
+          f"EXCLUDED_PLASMID {int(out['rl_excluded_plasmid'].fillna(0).sum())}   "
+          f"EXCLUDED_RRNA {int(out['rl_excluded_rrna'].fillna(0).sum())}")
     if clade_counts:
         ra = out["relative_abundance"].dropna()
         print(f"  abundance computed for {len(ra)} detections (clade_counts provided)")
