@@ -1,0 +1,47 @@
+# ww-blast-validation config.
+# detection_source routes inputs+outputs so Kraken and Bowtie candidate sets never collide.
+detection_source: kraken          # kraken | bowtie
+
+# ---- candidate list (in-repo; small, version-controlled). Paths are relative to the repo root. ----
+taxid_list:  resources/sample_taxid_list_v5_additions.tsv   # v5: 18,290 pairs never BLASTed (Time_Series docs/blast_request_v5)
+taxid_names: resources/taxid_to_name_v5_all.csv              # old 142 + new taxa
+
+# ---- extraction inputs (kraken variant) — persistent holylabs storage (netscratch copies were purged) ----
+# The per-read Kraken2 output (.kraken) + report (.kreport) are keyed by {sample}; the QC'd/dehosted
+# paired FASTQs are {sample}_R1/R2.fastq.gz. The extract rule regenerates the per-(sample,taxid) FASTAs
+# from these, since the old netscratch FASTA tree was purged by scratch retention.
+kraken_dir:  /n/holylabs/hhealy_lab/Lab/ynhh_ww_rpip_2024/kraken_out/kraken_output_ct0_5_min_hit_3
+fastq_dir:   /n/holylabs/hhealy_lab/Lab/ynhh_ww_rpip_2024/Ginkgo_rpip_fastqs
+
+# ---- outputs (writable sibling of the read-only project dir; keeps raw inputs locked) ----
+# report lands at results_dir/<detection_source>/blast_false_positive_report.tsv
+# Under results_dir/<source>/:  fasta/ (extracted), blast/ (blastn results), flags/, report, PROVENANCE.txt.
+results_dir: /n/holylabs/hhealy_lab/Lab/ynhh_ww_blast_validation_v5   # v5 additions (2026-12-08); v4 left untouched
+
+# ---- binaries + database ----
+# python/blastn/seqtk all come from the single ww-blast-validation env (built from
+# workflow/envs/environment.yaml), so the pipeline is self-contained and reproducible.
+python:       /n/holylabs/hhealy_lab/Lab/avdarling_conda_envs/ww-blast-validation/bin/python
+krakentools:  /n/home11/avdarling/KrakenTools/extract_kraken_reads.py
+blastn:       /n/holylabs/hhealy_lab/Lab/avdarling_conda_envs/ww-blast-validation/bin/blastn
+seqtk:        /n/holylabs/hhealy_lab/Lab/avdarling_conda_envs/ww-blast-validation/bin/seqtk
+# BLAST nt database. CONFIGURABLE: point this at YOUR local nt build (the path below is the FASRC copy,
+# not portable to other systems). PINNED to a dated snapshot (not 'latest', which is a moving symlink);
+# 2026_09 is what 'latest' resolved to on 2026-10-06. Each run also records the DB build (blastdbcmd -info)
+# in PROVENANCE.txt. To use a newer nt later, change the date here and re-run.
+db:           /n/netscratch/informatics/Everyone/external_repos/blast/nt/2026_09/nt
+
+# ---- species-complex crosswalk (OPTIONAL; adds complex-level columns alongside species-level) ----
+# PROVISIONAL placeholder — standard-taxonomy complexes. REPLACE with the real RPIP panel v1 and/or
+# YNHH clinical complex scheme once known (keep separate files + swap this path to compare). Blank = off.
+complex_crosswalk: resources/complex_crosswalk.example.csv
+
+# ---- params (v2 refinements) ----
+max_target_seqs: 100     # was 20; more hits so the true organism is not crowded out
+max_reads: 500           # seqtk subsample cap per read set
+threshold: 80            # min avg pct_match (top-hit-by-bitscore) to call TRUE_POSITIVE
+min_match_reads: 3       # require >2 matching reads per set for TRUE_POSITIVE (reverted the v2 rescue of 1)
+
+# ---- optional matching modes (default off = species-level single-best-hit) ----
+tie_aware: false                 # a read counts if the target is among its tied-best (max-bitscore) hits
+uncultured_uninformative: false  # drop uncultured-best non-match reads from the denominator (not counted against)
