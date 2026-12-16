@@ -131,6 +131,7 @@ rule classify:
         min_match_reads = config["min_match_reads"],
         blastn          = config["blastn"],
         db              = config["db"],
+        cfgfile         = (workflow.configfiles[-1] if workflow.configfiles else "config/config.yaml"),
         src             = SRC,
         complex_arg     = ("--complex_crosswalk " + config["complex_crosswalk"]) if config.get("complex_crosswalk") else "",
         complex_path    = config.get("complex_crosswalk") or "(none)",
@@ -160,13 +161,17 @@ rule classify:
           git status --porcelain 2>/dev/null
           echo
           echo "## blast database (reference version)"
-          echo "db_path: {params.db}"
-          "$(dirname {params.blastn})/blastdbcmd" -db {params.db} -info 2>&1 || echo "blastdbcmd -info failed"
+          # db may be a candidate list; record which one was actually used, not which were offered.
+          echo "db_candidates: {params.db}"
+          RESOLVED=$(BLASTDBCMD="$(dirname {params.blastn})/blastdbcmd" bash workflow/scripts/resolve_blast_db.sh $(echo "{params.db}" | tr ":" " ") 2>/dev/null) || RESOLVED="NONE_COMPLETE"
+          echo "db_path: $RESOLVED"
+          "$(dirname {params.blastn})/blastdbcmd" -db "$RESOLVED" -info 2>&1 || echo "blastdbcmd -info failed"
           echo
           echo "## complex crosswalk"
           echo "complex_crosswalk: {params.complex_path}"
           echo "matching_modes:    {params.modes}"
         ) > {output.prov}
-        cp config/config.yaml "$(dirname {output.report})/config.snapshot.yaml"
+        cp {params.cfgfile} "$(dirname {output.report})/config.snapshot.yaml"
+        echo "config_snapshot_source: {params.cfgfile}" >> {output.prov}
         echo "provenance -> {output.prov}"
         """
