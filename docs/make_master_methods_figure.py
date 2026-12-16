@@ -18,8 +18,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, Rectangle
 
-fig, ax = plt.subplots(figsize=(14.5, 17.9))
-ax.set_xlim(0, 14.5); ax.set_ylim(0, 17.8); ax.axis("off")
+fig, ax = plt.subplots(figsize=(14.5, 19.25))
+ax.set_xlim(0, 14.5); ax.set_ylim(-1.35, 17.8); ax.axis("off")
 PAE="#AED4F0"; CHO="#A9DCCF"; KPN="#F6CDA0"; GRY="#DBDBDB"; DEC="#DCE6F5"; GRN="#2e7d32"; RED="#c0392b"
 def rb(x,y,w,h,fc,ec="#555",lw=1):
     ax.add_patch(FancyBboxPatch((x,y-h),w,h,boxstyle="round,pad=0.02,rounding_size=0.06",lw=lw,edgecolor=ec,facecolor=fc))
@@ -143,6 +143,18 @@ for yy,txt in [
  (1.02,"relative abundance  =  3,511 / 18,540,000  =  0.0189%"),
 ]:
     ax.text(7.4,yy,txt,fontsize=8.5,color="#222")
+
+
+# ===================== scope + reference database =====================
+ax.add_patch(FancyBboxPatch((0.4,-1.22),13.7,1.12,boxstyle="round,pad=0.03,rounding_size=0.08",
+                            lw=1.2,edgecolor="#777",facecolor="#F7F7F7"))
+ax.text(0.62,-0.33,"Scope and reference database",fontsize=10.2,fontweight="bold",color="#333")
+for yy,txt in [
+ (-0.62,"v4:  8,623 (sample, taxon) pairs, 142 taxa, 250 samples   \u2014   nt 2026_09"),
+ (-0.86,"v5:  17,887 (sample, taxon) pairs, 241 taxa, 250 samples   \u2014   NCBI nt release 2026-12-13   (no overlap with v4; the v4 pairs are not re-BLASTed)"),
+ (-1.10,"Identical read-level rules on both halves. nt only grows, so the newer database is a slightly stricter test: more competing subjects can displace a read's assigned taxon."),
+]:
+    ax.text(1.05,yy,txt,fontsize=8.4,color="#222")
 
 plt.savefig("docs/master_methods_figure.png",dpi=185,bbox_inches="tight",facecolor="white")
 print("saved")
