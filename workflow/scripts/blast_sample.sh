@@ -18,6 +18,19 @@ MAX_READS="${MAX_READS:-500}"; MAX_TARGET="${MAX_TARGET:-100}"; THREADS="${THREA
 OUTFMT="6 qseqid sscinames staxids pident length evalue bitscore stitle"
 # BLAST resolves sscinames from taxdb.btd/.bti found via $BLASTDB. They sit next to nt; without this the
 # v2/v3 runs returned sscinames = N/A for every hit (names then came from free-text titles).
+#
+# DB may be a single prefix or a colon-separated list of candidates, tried in order. resolve_blast_db.sh
+# picks the first COMPLETE one and refuses to fall back to a partial database: a shared nt snapshot can
+# be purged by scratch retention (2026_09 was, mid-project) or left half-downloaded (2026_11 held 87 of
+# its 404 volumes), and a partial nt returns fewer competing hits, which silently inflates the
+# confirmation rate instead of failing. Verify the volume set, never trust the path.
+RESOLVER="$(dirname "${BASH_SOURCE[0]}")/resolve_blast_db.sh"
+if [ -x "$RESOLVER" ]; then
+    BLASTDBCMD="${BLASTDBCMD:-$(dirname "$BLASTN")/blastdbcmd}" \
+        DB="$(bash "$RESOLVER" ${DB//:/ })" || {
+            echo "ERROR: no complete BLAST nt database available (DB=$DB)" >&2; exit 1; }
+    echo "resolved BLAST db: $DB" >&2
+fi
 export BLASTDB="$(dirname "$DB")${BLASTDB:+:$BLASTDB}"
 [ -s "$(dirname "$DB")/taxdb.btd" ] || { echo "ERROR: taxdb.btd not found next to $DB" >&2; exit 1; }
 od="$(dirname "$OUT")"; mkdir -p "$od"
