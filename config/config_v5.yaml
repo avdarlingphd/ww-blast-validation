@@ -29,7 +29,25 @@ seqtk:        /n/holylabs/hhealy_lab/Lab/avdarling_conda_envs/ww-blast-validatio
 # not portable to other systems). PINNED to a dated snapshot (not 'latest', which is a moving symlink);
 # 2026_09 is what 'latest' resolved to on 2026-10-06. Each run also records the DB build (blastdbcmd -info)
 # in PROVENANCE.txt. To use a newer nt later, change the date here and re-run.
-db:           /n/netscratch/informatics/Everyone/external_repos/blast/nt/2026_09/nt
+# v5 NOTE (2026-12-15): nt 2026_09 -- the snapshot v4 was BLASTed against -- was deleted by
+# netscratch retention on 2026-12-03, together with 2026_08, 2026_10 and the 'latest' symlink.
+# The surviving FASRC mirrors are incomplete, not merely newer: 2026_11 holds 87 of the 404
+# volumes its own nt.nal lists, and its last volume (nt.086.tar.gz) is a truncated download;
+# 2026_12 holds 45. An RC help desk ticket asking for a rebuild was filed 2026-12-14. In the
+# meantime the lab downloaded its own complete nt from NCBI. Three earlier attempts died at
+# ~1.2 TB because the lab's holylabs quota (4.0 TiB) was full, so the copy lives on netscratch.
+# v4 used nt 2026_09; v5 uses NCBI release 2026-12-13. nt only grows, so the newer database is a
+# slightly stricter test: more competing subjects can displace a read's assigned taxon under the
+# comparative rules (2% near-tie margin, >= 15% of kept named hits). This difference is recorded
+# in the v5 PROVENANCE and MUST travel with the combined v4+v5 report.
+# nt built by workflow/scripts/fetch (job 2567533, 2026-12-15): NCBI release 2026-12-13,
+# 427 volumes, 134,184,637 sequences, 5,101,852,938,259 bases, BLASTDB v5, taxdb present.
+# Verified by workflow/scripts/resolve_blast_db.sh: every volume in nt.nal on disk AND every
+# volume reporting the same build date (Dec 13, 2026 2:27 AM). A SINGLE db is pinned here, not a
+# candidate list: each BLAST job resolves independently, so a second candidate appearing or
+# disappearing mid-run would silently split the run across two databases. If this path goes away
+# the run must fail loudly instead of falling back.
+db:           /n/netscratch/hhealy_lab/avdarling/blast_nt/nt
 
 # ---- species-complex crosswalk (OPTIONAL; adds complex-level columns alongside species-level) ----
 # PROVISIONAL placeholder — standard-taxonomy complexes. REPLACE with the real RPIP panel v1 and/or
