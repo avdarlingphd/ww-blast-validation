@@ -32,7 +32,12 @@ FLAG_DIR   = RESULTS + "/flags"                               # per-sample "extr
 
 wildcard_constraints:
     taxid  = r"\d+",
-    sample = r"[A-Za-z0-9]+",
+    # Sample ids are not always bare alphanumerics. The YNHH wastewater run uses GKWWBAA00014, but
+    # other projects use dates and run accessions (2026-06-29_DITPS_SRR41237193), and an
+    # alphanumeric-only constraint silently makes every output path unmatchable, so the DAG fails
+    # with MissingInputException rather than anything that names the real cause. The fixed suffixes
+    # on the outputs (_blast_results.tsv, .extracted) keep this unambiguous.
+    sample = r"[A-Za-z0-9][A-Za-z0-9._\-]*",
 
 # ---- candidate (sample, taxid) pairs from the list -----------------------------------------------
 _df = pd.read_csv(config["taxid_list"], sep="\t", header=None, names=["sample", "taxid"], dtype=str)
